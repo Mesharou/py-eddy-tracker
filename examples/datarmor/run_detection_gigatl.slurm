@@ -38,8 +38,12 @@ shift 3
 
 cd "$SLURM_SUBMIT_DIR"
 
-module load conda
-conda activate "$CONDA_ENV"
+# A batch job doesn't read ~/.bashrc: set up Environment Modules if needed
+if ! type module >/dev/null 2>&1; then
+    source /usr/share/Modules/init/bash
+fi
+module load conda || exit 1
+conda activate "$CONDA_ENV" || exit 1
 
 echo "Job $SLURM_JOB_ID on $(hostname): $SIMUL $VARIABLE $RUN $*"
 python -u "$SCRIPTS/detection_$SIMUL.py" "$VARIABLE" "$RUN" "$@"

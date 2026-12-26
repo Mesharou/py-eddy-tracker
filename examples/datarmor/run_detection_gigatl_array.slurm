@@ -48,8 +48,12 @@ NPARTS=${NPARTS:-$((SLURM_ARRAY_TASK_MAX + 1))}
 
 cd "$SLURM_SUBMIT_DIR"
 
-module load conda
-conda activate "$CONDA_ENV"
+# A batch job doesn't read ~/.bashrc: set up Environment Modules if needed
+if ! type module >/dev/null 2>&1; then
+    source /usr/share/Modules/init/bash
+fi
+module load conda || exit 1
+conda activate "$CONDA_ENV" || exit 1
 
 echo "Job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID} on $(hostname): $SIMUL $VARIABLE $RUN $* (part $PART of $NPARTS)"
 python -u "$SCRIPTS/detection_$SIMUL.py" "$VARIABLE" "$RUN" "$@" --nparts $NPARTS --part $PART
