@@ -734,9 +734,9 @@ class GridDataset(object):
             data.mask[isnan(data)] = 1
             
         if filtering is not None and grid_height in ['zeta']:
-            if filtering is 'highpass':
+            if filtering == 'highpass':
                 data = data - gaussian_filter(data, filtering_scale)
-            elif filtering is 'lowpass':
+            elif filtering == 'lowpass':
                 data[:] = gaussian_filter(data, filtering_scale)
 
             
