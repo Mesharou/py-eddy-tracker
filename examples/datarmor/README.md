@@ -13,14 +13,36 @@ python detection_gigatl3.py --help
 ## Conda environment (once)
 
 On the Slurm Datarmor, conda is given by a module. Use conda-forge only (Anaconda
-channels are blocked at Ifremer) and don't run `conda init`:
+channels are blocked at Ifremer, remove `defaults` from your channels with
+`conda config --remove channels defaults` if needed) and don't run `conda init`.
+
+Dependencies come from conda-forge. Python must be 3.11: matplotlib must be < 3.8
+(contours are no longer split by level since 3.8) and conda-forge has no build
+of matplotlib 3.7 for python 3.12. These builds also keep numpy < 2.
 
 ```
 module load conda
-conda create --name eddy-track -c conda-forge --override-channels python=3.12 pip
+conda create --name eddy-track -c conda-forge --override-channels \
+    python=3.11 "matplotlib<3.8" numpy numba scipy netcdf4 opencv pint pyyaml requests "zarr<3" pytest pip
 conda activate eddy-track
+
+git clone -b dev_2022 https://github.com/Mesharou/py-eddy-tracker.git
 cd py-eddy-tracker
-pip install .
+pip install polygon3          # not on conda-forge, built from source
+pip install --no-deps -e .    # dependencies already given by conda
+```
+
+- `--no-deps` avoids a second OpenCV from pip (`opencv-python`) next to conda's
+  `opencv`; `-e` makes a `git pull` enough to update the code.
+- If `polygon3` fails to build, install a compiler first:
+  `conda install -c conda-forge compilers`.
+- If `git` or `pip` can't reach internet, try `module load noproxy` first.
+
+Check:
+
+```
+python -c "import py_eddy_tracker, matplotlib, numpy; print(py_eddy_tracker.__version__, matplotlib.__version__, numpy.__version__)"
+python -m pytest -q tests
 ```
 
 The environment is in `~/conda-env/eddy-track`. Another name can be given at
