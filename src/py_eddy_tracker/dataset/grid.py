@@ -32,11 +32,11 @@ from numpy import (
     meshgrid,
     nan,
     nanmean,
+    nanstd,
     ones,
     percentile,
     pi,
     radians,
-    nanstd,
     sin,
     sinc,
     sqrt,
@@ -107,7 +107,7 @@ BasePath.lat = lat
 
 
 @njit(cache=True)
-def uniform_resample_stack(vertices, num_fac=2, fixed_size=None):
+def uniform_resample_stack(vertices, num_fac=2, fixed_size=-1):
     x_val, y_val = vertices[:, 0], vertices[:, 1]
     x_new, y_new = uniform_resample(x_val, y_val, num_fac, fixed_size)
     data = empty((x_new.shape[0], 2), dtype=vertices.dtype)
@@ -117,7 +117,7 @@ def uniform_resample_stack(vertices, num_fac=2, fixed_size=None):
 
 
 @njit(cache=True)
-def value_on_regular_contour(x_g, y_g, z_g, m_g, vertices, num_fac=2, fixed_size=None):
+def value_on_regular_contour(x_g, y_g, z_g, m_g, vertices, num_fac=2, fixed_size=-1):
     x_val, y_val = vertices[:, 0], vertices[:, 1]
     x_new, y_new = uniform_resample(x_val, y_val, num_fac, fixed_size)
     return interp2d_geo(x_g, y_g, z_g, m_g, x_new[1:], y_new[1:])
@@ -1179,7 +1179,7 @@ class UnRegularGridDataset(GridDataset):
     def load(self):
         """Load variable (data)"""
         x_name, y_name = self.coordinates
-        with Dataset(self.filename) as h:
+        with Dataset(self.gridname) as h:
             self.x_dim = h.variables[x_name].dimensions
             self.y_dim = h.variables[y_name].dimensions
 
@@ -1188,10 +1188,11 @@ class UnRegularGridDataset(GridDataset):
             self.vars[x_name] = h.variables[x_name][sl_x]
             self.vars[y_name] = h.variables[y_name][sl_y]
 
-            self.x_c = self.vars[x_name]
-            self.y_c = self.vars[y_name]
+        # numba doesn't accept masked arrays
+        self.x_c = array(self.vars[x_name], dtype="f8")
+        self.y_c = array(self.vars[y_name], dtype="f8")
 
-            self.init_pos_interpolator()
+        self.init_pos_interpolator()
 
     @property
     def bounds(self):
