@@ -158,7 +158,7 @@ class Amplitude(object):
             j += y_start
             return i, j
 
-    def all_pixels_above_h0(self, level):
+    def all_pixels_above_h0(self, level, grid_height='sla'):
         """
         Check CSS11 criterion 1: The SSH values of all of the pixels
         are above a given SSH threshold for anticyclonic eddies.
