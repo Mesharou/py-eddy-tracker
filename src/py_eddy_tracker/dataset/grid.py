@@ -1203,9 +1203,11 @@ class UnRegularGridDataset(GridDataset):
         dist, idx = self.index_interp.query(vertices, k=1)
         i_y = idx % self.x_c.shape[1]
         i_x = int_((idx - i_y) / self.x_c.shape[1])
+        # Bounds must stay in the grid: pixels are then read without bound check
+        nx, ny = self.x_c.shape
         return (
-            (max(i_x.min() - self.N, 0), i_x.max() + self.N + 1),
-            (max(i_y.min() - self.N, 0), i_y.max() + self.N + 1),
+            (max(i_x.min() - self.N, 0), min(i_x.max() + self.N + 1, nx)),
+            (max(i_y.min() - self.N, 0), min(i_y.max() + self.N + 1, ny)),
         )
 
     def get_pixels_in(self, contour):

@@ -350,8 +350,10 @@ def flatten_line_matrix(l_matrix):
         for j in range(sampling):
             out[inc] = l_matrix[i, j]
             inc += 1
-        out[inc] = nan
-        inc += 1
+        # nan only between lines: out has no room after the last one
+        if i < nb_line - 1:
+            out[inc] = nan
+            inc += 1
     return out
 
 

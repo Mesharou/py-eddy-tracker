@@ -1,6 +1,11 @@
-from numpy import arange, array, nan, ones, zeros
+from numpy import arange, array, isnan, nan, ones, zeros
 
-from py_eddy_tracker.generic import cumsum_by_track, simplify, wrap_longitude
+from py_eddy_tracker.generic import (
+    cumsum_by_track,
+    flatten_line_matrix,
+    simplify,
+    wrap_longitude,
+)
 
 
 def test_simplify():
@@ -49,3 +54,13 @@ def test_wrapping():
     # x %= 360
     # x_, _ = wrap_longitude(x, y, ref=-10, cut=True)
     # assert x.size == x_.size
+
+
+def test_flatten_line_matrix():
+    # nan only between lines, nothing written after the last one
+    out = flatten_line_matrix(arange(6.0).reshape(2, 3))
+    assert out.shape == (7,)
+    assert (out[[0, 1, 2, 4, 5, 6]] == [0, 1, 2, 3, 4, 5]).all()
+    assert isnan(out[3])
+    assert (flatten_line_matrix(arange(3.0).reshape(1, 3)) == [0, 1, 2]).all()
+    assert isnan(flatten_line_matrix(zeros((0, 3)))).all()
