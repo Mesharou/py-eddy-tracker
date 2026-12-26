@@ -26,7 +26,7 @@ conda create --name eddy-track -c conda-forge --override-channels \
     python=3.11 "matplotlib<3.8" numpy numba scipy netcdf4 opencv pint pyyaml requests "zarr<3" pytest pip
 conda activate eddy-track
 
-git clone -b dev_2022 https://github.com/Mesharou/py-eddy-tracker.git
+git clone -b dev_ow_2027 https://github.com/Mesharou/py-eddy-tracker.git
 cd py-eddy-tracker
 pip install polygon3          # not on conda-forge, built from source
 pip install --no-deps -e .    # dependencies already given by conda
