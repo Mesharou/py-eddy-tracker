@@ -923,6 +923,8 @@ class GridDataset(object):
                         anticyclonic_search,
                         corrected_coll_index,
                         pixel_min=pixel_limit[0],
+                        # Same direction as the outer loop: towards the eddy centre
+                        step=iterator,
                     )
 
                     # FIXME : Instantiate new EddyObservation object (high cost, need to be reviewed)
@@ -1056,10 +1058,16 @@ class GridDataset(object):
         anticyclonic_search,
         level_start,
         pixel_min=3,
+        step=None,
     ):
         """
         Compute geostrophic speed around successive contours
         Returns the average
+
+        :param int,None step: direction (+1/-1) to walk through levels towards the
+            eddy centre. If None, +1 for anticyclones and -1 for cyclones (valid for
+            SSH-like fields; for OW both polarities are minima, so the caller must
+            give it).
         """
         # Init max speed to search maximum
         max_average_speed = self.speed_coef_mean(original_contour)
@@ -1068,7 +1076,8 @@ class GridDataset(object):
         eddy_contours = [original_contour]
         inner_contour = selected_contour = original_contour
         # Must start only on upper or lower contour, no need to test the two part
-        step = 1 if anticyclonic_search else -1
+        if step is None:
+            step = 1 if anticyclonic_search else -1
         i_inner = i_max_speed = -1
 
         for i, coll in enumerate(
