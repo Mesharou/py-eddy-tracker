@@ -301,14 +301,14 @@ def interp2d_bilinear(x_g, y_g, z_g, m_g, x, y):
 
 
 @njit(cache=True, fastmath=True)
-def uniform_resample(x_val, y_val, num_fac=2, fixed_size=None):
+def uniform_resample(x_val, y_val, num_fac=2, fixed_size=-1):
     """
     Resample contours to have (nearly) equal spacing.
 
     :param array_like x_val: input x contour coordinates
     :param array_like y_val: input y contour coordinates
     :param int num_fac: factor to increase lengths of output coordinates
-    :param int,None fixed_size: if defined, will be used to set sampling
+    :param int fixed_size: if > -1, will be used to set sampling
     """
     nb = x_val.shape[0]
     # Get distances
@@ -319,7 +319,7 @@ def uniform_resample(x_val, y_val, num_fac=2, fixed_size=None):
     dist[1:][dist[1:] < 1e-3] = 1e-3
     dist = dist.cumsum()
     # Get uniform distances
-    if fixed_size is None:
+    if fixed_size == -1:
         fixed_size = dist.size * num_fac
     d_uniform = linspace(0, dist[-1], fixed_size)
     x_new = interp(d_uniform, dist, x_val)
@@ -426,7 +426,7 @@ def split_line(x, y, i):
     """
     nb_jump = len(where(i[1:] - i[:-1] != 0)[0])
     nb_value = x.shape[0]
-    final_size = (nb_jump - 1) + nb_value
+    final_size = nb_jump + nb_value
     new_x = empty(final_size, dtype=x.dtype)
     new_y = empty(final_size, dtype=y.dtype)
     new_j = 0
@@ -615,7 +615,6 @@ def build_circle(x0, y0, r):
     return x_norm * r + x0, y_norm * r + y0
 
 
-@njit(cache=True)
 def window_index(x, x0, half_window=1):
     """
     Give for a fixed half_window each start and end index for each x0, in
@@ -626,7 +625,12 @@ def window_index(x, x0, half_window=1):
     :param float half_window: half window
     """
     # Sort array, bounds will be sort also
-    i_ordered = x.argsort()
+    i_ordered = x.argsort(kind="mergesort")
+    return window_index_(x, i_ordered, x0, half_window)
+
+
+@njit(cache=True)
+def window_index_(x, i_ordered, x0, half_window=1):
     nb_x, nb_pt = x.size, x0.size
     first_index = empty(nb_pt, dtype=i_ordered.dtype)
     last_index = empty(nb_pt, dtype=i_ordered.dtype)

@@ -5,16 +5,19 @@ Class to create network of observations
 from glob import glob
 import logging
 import time
-
+from datetime import timedelta, datetime
+import os
 import netCDF4
 from numba import njit, types as nb_types
 from numba.typed import List
+import numpy as np
 from numpy import (
     arange,
     array,
     bincount,
     bool_,
     concatenate,
+
     empty,
     nan,
     ones,
@@ -104,7 +107,6 @@ def fix_next_previous_obs(next_obs, previous_obs, flag_virtual):
 
 
 class NetworkObservations(GroupEddiesObservations):
-
     __slots__ = ("_index_network", "_index_segment_track", "_segment_track_array")
     NOGROUP = 0
 
@@ -120,13 +122,15 @@ class NetworkObservations(GroupEddiesObservations):
         period = (self.period[1] - self.period[0]) / 365.25
         nb_by_network = self.network_size()
         nb_trash = 0 if self.ref_index != 0 else nb_by_network[0]
+        lifetime=self.lifetime
         big = 50_000
         infos = [
             f"Atlas with {self.nb_network} networks ({self.nb_network / period:0.0f} networks/year),"
             f" {self.nb_segment} segments ({self.nb_segment / period:0.0f} segments/year), {len(self)} observations ({len(self) / period:0.0f} observations/year)",
             f"    {m_event.size} merging ({m_event.size / period:0.0f} merging/year), {s_event.size} splitting ({s_event.size / period:0.0f} splitting/year)",
-            f"    with {(nb_by_network > big).sum()} network with more than {big} obs and the biggest have {nb_by_network.max()} observations ({nb_by_network[nb_by_network> big].sum()} observations cumulate)",
+            f"    with {(nb_by_network > big).sum()} network with more than {big} obs and the biggest have {nb_by_network.max()} observations ({nb_by_network[nb_by_network > big].sum()} observations cumulate)",
             f"    {nb_trash} observations in trash",
+            f" {lifetime.max()} days max of lifetime",
         ]
         return "\n".join(infos)
 
@@ -201,6 +205,13 @@ class NetworkObservations(GroupEddiesObservations):
     @property
     def ref_index(self):
         return self.index_network[2]
+    
+    @property
+    def lifetime(self):
+        """Return lifetime for each observation"""
+        lt=self.networks_period.astype("int")
+        nb_by_network=self.network_size()
+        return lt.repeat(nb_by_network)
 
     def network_segment_size(self, id_networks=None):
         """Get number of segment by network
@@ -226,6 +237,15 @@ class NetworkObservations(GroupEddiesObservations):
             i = id_networks - self.index_network[2]
             return self.index_network[1][i] - self.index_network[0][i]
 
+    @property
+    def networks_period(self):
+        """
+        Return period for each network
+        """
+        return get_period_with_index(self.time, *self.index_network[:2])
+
+    
+    
     def unique_segment_to_id(self, id_unique):
         """Return id network and id segment for a unique id
 
@@ -275,8 +295,17 @@ class NetworkObservations(GroupEddiesObservations):
                 new[k][:] = self[k][:]
         new.sign_type = self.sign_type
         return new
-
+    
     def longer_than(self, nb_day_min=-1, nb_day_max=-1):
+        """
+        Select network on time duration
+
+        :param int nb_day_min: Minimal number of days covered by one network, if negative -> not used
+        :param int nb_day_max: Maximal number of days covered by one network, if negative -> not used
+        """
+        return self.extract_with_mask(self.mask_longer_than(nb_day_min, nb_day_max))
+
+    def mask_longer_than(self, nb_day_min=-1, nb_day_max=-1):
         """
         Select network on time duration
 
@@ -293,7 +322,7 @@ class NetworkObservations(GroupEddiesObservations):
                 continue
             if nb_day_min <= (ptp(t[i]) + 1) <= nb_day_max:
                 mask[i] = True
-        return self.extract_with_mask(mask)
+        return mask
 
     @classmethod
     def from_split_network(cls, group_dataset, indexs, **kwargs):
@@ -467,7 +496,6 @@ class NetworkObservations(GroupEddiesObservations):
                 segments_connexion[seg][0] = i_slice
 
             if i_p != -1:
-
                 if p_seg not in segments_connexion:
                     segments_connexion[p_seg] = [None, [], []]
 
@@ -616,7 +644,6 @@ class NetworkObservations(GroupEddiesObservations):
                 segments_connexion[seg][0] = i_slice
 
             if i_p != -1:
-
                 if p_seg not in segments_connexion:
                     segments_connexion[p_seg] = [None, []]
 
@@ -800,7 +827,7 @@ class NetworkObservations(GroupEddiesObservations):
         if field is not None:
             field = self.parse_varname(field)
         for i, b0, b1 in self.iter_on("segment"):
-            x = self.time[i]
+            x = self.time_datetime64[i]
             if x.shape[0] == 0:
                 continue
             if field is None:
@@ -831,7 +858,7 @@ class NetworkObservations(GroupEddiesObservations):
 
         # TODO : fill mappables dict
         y_seg = dict()
-        _time = self.time
+        _time = self.time_datetime64
 
         if field is not None and method != "all":
             for i, b0, _ in self.iter_on("segment"):
@@ -1011,7 +1038,7 @@ class NetworkObservations(GroupEddiesObservations):
         if "c" not in kwargs:
             v = self.parse_varname(name)
             kwargs["c"] = v * factor
-        mappables["scatter"] = ax.scatter(self.time, y, **kwargs)
+        mappables["scatter"] = ax.scatter(self.time_datetime64, y, **kwargs)
         return mappables
 
     def event_map(self, ax, **kwargs):
@@ -1119,23 +1146,29 @@ class NetworkObservations(GroupEddiesObservations):
             self._segment_track_array = build_unique_array(self.segment, self.track)
         return self._segment_track_array
 
-    def birth_event(self):
+    def birth_event(self, only_index=False):
         """Extract birth events."""
         i_start, _, _ = self.index_segment_track
         indices = i_start[self.previous_obs[i_start] == -1]
         if self.first_is_trash():
             indices = indices[1:]
-        return self.extract_event(indices)
-
+        if only_index: 
+            return indices
+        else : 
+            return self.extract_event(indices)
+        
     generation_event = birth_event
 
-    def death_event(self):
+    def death_event(self, only_index=False):
         """Extract death events."""
         _, i_stop, _ = self.index_segment_track
         indices = i_stop[self.next_obs[i_stop - 1] == -1] - 1
         if self.first_is_trash():
             indices = indices[1:]
-        return self.extract_event(indices)
+        if only_index: 
+            return indices
+        else : 
+            return self.extract_event(indices)
 
     dissipation_event = death_event
 
@@ -1244,7 +1277,9 @@ class NetworkObservations(GroupEddiesObservations):
 
     def networks(self, id_networks):
         return self.extract_with_mask(
-            generate_mask_from_ids(id_networks, self.track.size, *self.index_network)
+            generate_mask_from_ids(
+                array(id_networks), self.track.size, *self.index_network
+            )
         )
 
     @property
@@ -1423,10 +1458,10 @@ class NetworkObservations(GroupEddiesObservations):
         :param dict kwargs: keyword arguments for Axes.plot
         :return: a list of matplotlib mappables
         """
-        nb_colors = 0
-        if color_cycle is not None:
-            kwargs = kwargs.copy()
-            nb_colors = len(color_cycle)
+        kwargs = kwargs.copy()
+        if color_cycle is None:
+            color_cycle = self.COLORS
+        nb_colors = len(color_cycle)
         mappables = list()
         if "label" in kwargs:
             kwargs["label"] = self.format_label(kwargs["label"])
@@ -1444,7 +1479,7 @@ class NetworkObservations(GroupEddiesObservations):
             j += 1
         return mappables
 
-    def remove_dead_end(self, nobs=3, ndays=0, recursive=0, mask=None):
+    def remove_dead_end(self, nobs=3, ndays=0, recursive=0, mask=None, return_mask=False):
         """
         Remove short segments that don't connect several segments
 
@@ -1470,6 +1505,8 @@ class NetworkObservations(GroupEddiesObservations):
             )
         # get mask for selected obs
         m = ~self.segment_mask(segments_keep)
+        if return_mask:
+            return ~m
         self.track[m] = 0
         self.segment[m] = 0
         self.previous_obs[m] = -1
@@ -1487,6 +1524,8 @@ class NetworkObservations(GroupEddiesObservations):
         self.sort()
         if recursive > 0:
             self.remove_dead_end(nobs, ndays, recursive - 1)
+        
+        
 
     def extract_segment(self, segments, absolute=False):
         """Extract given segments
@@ -1640,7 +1679,6 @@ class NetworkObservations(GroupEddiesObservations):
         correct_close_events=0,
         remove_dead_end=0,
     ):
-
         """Global function to analyse segments coherence, with network preprocessing.
         :param callable date_function: python function, takes as param `int` (julian day) and return
             data filename associated to the date
@@ -1721,7 +1759,6 @@ class NetworkObservations(GroupEddiesObservations):
         contour_start="speed",
         contour_end="speed",
     ):
-
         """
         Percentage of particules and their targets after backward advection from a specific eddy.
 
@@ -1782,8 +1819,8 @@ class NetworkObservations(GroupEddiesObservations):
             )
             logger.info(
                 (
-                    f"coherence {_t} / {range_end-1} ({(_t - range_start) / (range_end - range_start-1):.1%})"
-                    f" : {time.time()-_timestamp:5.2f}s"
+                    f"coherence {_t} / {range_end - 1} ({(_t - range_start) / (range_end - range_start - 1):.1%})"
+                    f" : {time.time() - _timestamp:5.2f}s"
                 )
             )
 
@@ -1799,7 +1836,6 @@ class NetworkObservations(GroupEddiesObservations):
         contour_end="speed",
         **kwargs,
     ):
-
         """
         Percentage of particules and their targets after forward advection from a specific eddy.
 
@@ -1860,8 +1896,8 @@ class NetworkObservations(GroupEddiesObservations):
             )
             logger.info(
                 (
-                    f"coherence {_t} / {range_end-1} ({(_t - range_start) / (range_end - range_start-1):.1%})"
-                    f" : {time.time()-_timestamp:5.2f}s"
+                    f"coherence {_t} / {range_end - 1} ({(_t - range_start) / (range_end - range_start - 1):.1%})"
+                    f" : {time.time() - _timestamp:5.2f}s"
                 )
             )
         return itf_final, ptf_final
@@ -1887,6 +1923,48 @@ class NetworkObservations(GroupEddiesObservations):
             mask_follow_obs(m, self.next_obs, self.time, in2, dt)
             mask_follow_obs(m, self.previous_obs, self.time, i_target, dt)
         return m
+
+    def swap_track(
+        self,
+        length_main_max_after_event=2,
+        length_secondary_min_after_event=10,
+        delta_pct_max=-0.2,
+    ):
+        events = self.splitting_event(triplet=True, only_index=True)
+        count = 0
+        for i_main, i1, i2 in zip(*events):
+            seg_main, _, seg2 = (
+                self.segment_track_array[i_main],
+                self.segment_track_array[i1],
+                self.segment_track_array[i2],
+            )
+            i_start, i_end, i0 = self.index_segment_track
+            # For splitting
+            last_index_main = i_end[seg_main - i0] - 1
+            last_index_secondary = i_end[seg2 - i0] - 1
+            last_main_next_obs = self.next_obs[last_index_main]
+            t_event, t_main_end, t_secondary_start, t_secondary_end = (
+                self.time[i_main],
+                self.time[last_index_main],
+                self.time[i2],
+                self.time[last_index_secondary],
+            )
+            dt_main, dt_secondary = (
+                t_main_end - t_event,
+                t_secondary_end - t_secondary_start,
+            )
+            delta_cost = self.previous_cost[i2] - self.previous_cost[i1]
+            if (
+                dt_main <= length_main_max_after_event
+                and dt_secondary >= length_secondary_min_after_event
+                and last_main_next_obs == -1
+                and delta_cost > delta_pct_max
+            ):
+                self.segment[i1 : last_index_main + 1] = self.segment[i2]
+                self.segment[i2 : last_index_secondary + 1] = self.segment[i_main]
+                count += 1
+        logger.info("%d segmnent swap on %d", count, len(events[0]))
+        return self.sort()
 
 
 class Network:
@@ -1988,6 +2066,7 @@ class Network:
         results, nb_obs = list(), list()
         # To display print only in INFO
         display_iteration = logger.getEffectiveLevel() == logging.INFO
+        
         for i, filename in enumerate(self.filenames):
             if display_iteration:
                 print(f"{filename} compared to {self.window} next", end="\r")
@@ -2018,7 +2097,7 @@ class Network:
         nb_alone, nb_obs, nb_gr = (gr == self.NOGROUP).sum(), len(gr), len(unique(gr))
         logger.info(
             f"{nb_alone} alone / {nb_obs} obs, {nb_gr} groups, "
-            f"{nb_alone *100./nb_obs:.2f} % alone, {(nb_obs - nb_alone) / (nb_gr - 1):.1f} obs/group"
+            f"{nb_alone * 100. / nb_obs:.2f} % alone, {(nb_obs - nb_alone) / (nb_gr - 1):.1f} obs/group"
         )
         return gr
 
@@ -2269,3 +2348,21 @@ def mask_follow_obs(m, next_obs, time, indexs, dt=3):
             m[i_next] = True
             i_next = next_obs[i_next]
             dt_ = abs(time[i_next] - t0)
+
+
+@njit(cache=True)
+def get_period_with_index(t, i0, i1):
+    """Return peek to peek cover by each slice define by i0 and i1
+
+    :param array t: array which contain values to estimate spread
+    :param array i0: index which determine start of slice
+    :param array i1: index which determine end of slice
+    :return array: Peek to peek of t
+    """
+    periods = np.empty(i0.size, t.dtype)
+    for i in range(i0.size):
+        if i1[i] == i0[i]:
+            periods[i] = 0
+            continue
+        periods[i] = t[i0[i] : i1[i]].ptp()
+    return periods

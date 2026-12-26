@@ -1,11 +1,11 @@
-matplotlib<3.8
+matplotlib < 3.8 # need an update of contour management
 opencv-python
-pint==0.18
+pint
 polygon3
 pyyaml
 requests
 scipy
-zarr
-netCDF4<1.6
-numpy<1.23
-numba<0.56
+zarr < 3.0
+netCDF4
+numpy
+numba

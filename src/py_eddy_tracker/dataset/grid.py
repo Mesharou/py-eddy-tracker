@@ -9,6 +9,7 @@ from cv2 import filter2D
 from matplotlib.path import Path as BasePath
 from netCDF4 import Dataset
 from numba import njit, prange, types as numba_types
+import numpy as np
 from numpy import (
     arange,
     array,
@@ -35,12 +36,10 @@ from numpy import (
     percentile,
     pi,
     radians,
-    round_,
-    exp,
     nanstd,
-    mean as np_mean,
     sin,
     sinc,
+    sqrt,
     where,
     zeros,
 )
@@ -52,6 +51,7 @@ from scipy.spatial import cKDTree
 from scipy.special import j1
 
 from .. import VAR_DESCR
+from ..data import get_demo_path
 from ..eddy_feature import Amplitude, Contours
 from ..generic import (
     bbox_indice_regular,
@@ -125,7 +125,7 @@ def value_on_regular_contour(x_g, y_g, z_g, m_g, vertices, num_fac=2, fixed_size
 
 @njit(cache=True)
 def mean_on_regular_contour(
-    x_g, y_g, z_g, m_g, vertices, num_fac=2, fixed_size=None, nan_remove=False
+    x_g, y_g, z_g, m_g, vertices, num_fac=2, fixed_size=-1, nan_remove=False
 ):
     x_val, y_val = vertices[:, 0], vertices[:, 1]
     x_new, y_new = uniform_resample(x_val, y_val, num_fac, fixed_size)
@@ -453,8 +453,8 @@ class GridDataset(object):
         x_name, y_name = self.coordinates
         if self.is_centered:
             # logger.info("Grid center")
-            self.x_c = self.vars[x_name].astype("float64")
-            self.y_c = self.vars[y_name].astype("float64")
+            self.x_c = array(self.vars[x_name].astype("float64"))
+            self.y_c = array(self.vars[y_name].astype("float64"))
 
             self.x_bounds = concatenate((self.x_c, (2 * self.x_c[-1] - self.x_c[-2],)))
             self.y_bounds = concatenate((self.y_c, (2 * self.y_c[-1] - self.y_c[-2],)))
@@ -466,8 +466,8 @@ class GridDataset(object):
             self.y_bounds[-1] -= d_y[-1] / 2
 
         else:
-            self.x_bounds = self.vars[x_name].astype("float64")
-            self.y_bounds = self.vars[y_name].astype("float64")
+            self.x_bounds = array(self.vars[x_name].astype("float64"))
+            self.y_bounds = array(self.vars[y_name].astype("float64"))
 
             if len(self.x_dim) == 1:
                 self.x_c = self.x_bounds.copy()
@@ -846,18 +846,25 @@ class GridDataset(object):
                             contour.reject = 2
                         continue
 
-                    # Test to know cyclone or anticyclone
-                    if grid_height in ['ow']:
-                        #acyc_not_cyc = vrt[i_x, i_y] <= 0
-                    	if has_value(
-                        vrt, i_x_in, i_y_in, 0, below=not anticyclonic_search
-                    ):
-                        	continue
+                    # Test of the rotating sense: cyclone or anticyclone
+                    if grid_height in ["ow"]:
+                        if has_value(
+                            ma.getdata(vrt),
+                            i_x_in,
+                            i_y_in,
+                            0,
+                            below=not anticyclonic_search,
+                        ):
+                            continue
                     else:
-                    	if has_value(
-                        data, i_x_in, i_y_in, cvalues, below=anticyclonic_search
-                    ):
-                        	continue
+                        if has_value(
+                            data.data,
+                            i_x_in,
+                            i_y_in,
+                            cvalues,
+                            below=anticyclonic_search,
+                        ):
+                            continue
 
                     # Test the number of pixels within the outermost contour
                     # FIXME : Maybe limit max must be replaced with a maximum of surface
@@ -887,7 +894,6 @@ class GridDataset(object):
                         contour.reject = 4
                         continue
                     if reset_centroid:
-
                         if self.is_circular():
                             centi = self.normalize_x_indice(reset_centroid[0])
                         else:
@@ -1397,9 +1403,13 @@ class RegularGridDataset(GridDataset):
             self.x_size,
         )
 
-    def clean_land(self):
+    def clean_land(self, name):
         """Function to remove all land pixel"""
-        pass
+        mask_land = self.__class__(get_demo_path("mask_1_60.nc"), "lon", "lat")
+        x, y = meshgrid(self.x_c, self.y_c)
+        m = mask_land.interp("mask", x.reshape(-1), y.reshape(-1), "nearest")
+        data = self.grid(name)
+        self.vars[name] = ma.array(data, mask=m.reshape(x.shape).T)
 
     def is_circular(self):
         """Check if the grid is circular"""
@@ -1421,7 +1431,7 @@ class RegularGridDataset(GridDataset):
         min_wave_length = max(step_x_km, step_y_km) * 2
         if wave_length < min_wave_length:
             logger.error(
-                "wave_length too short for resolution, must be > %d km",
+                "Wave_length too short for resolution, must be > %d km",
                 ceil(min_wave_length),
             )
             raise Exception()
@@ -1470,6 +1480,24 @@ class RegularGridDataset(GridDataset):
         )
         kernel = sinc(dist_norm / order) * sinc(dist_norm)
         kernel[dist_norm > order] = 0
+        return self.finalize_kernel(kernel, order, half_x_pt, half_y_pt)
+
+    def kernel_loess(self, lat, wave_length, order=1):
+        """
+        https://fr.wikipedia.org/wiki/R%C3%A9gression_locale
+        """
+        order = self.check_order(order)
+        half_x_pt, half_y_pt, dist_norm = self.estimate_kernel_shape(
+            lat, wave_length, order
+        )
+
+        def inc_func(xdist):
+            f = zeros(xdist.size)
+            f[abs(xdist) < 1] = 1
+            return f
+
+        kernel = (1 - abs(dist_norm) ** 3) ** 3
+        kernel[abs(dist_norm) > order] = 0
         return self.finalize_kernel(kernel, order, half_x_pt, half_y_pt)
 
     def kernel_bessel(self, lat, wave_length, order=1):
@@ -1726,7 +1754,7 @@ class RegularGridDataset(GridDataset):
                 (lat_content[0], lat_content[1] / ref_lat_content[1]),
             )
 
-    def compute_finite_difference(self, data, schema=1, mode="reflect", vertical=False):
+    def compute_finite_difference(self, data, schema=1, mode="reflect", vertical=False, second=False):
         if not isinstance(schema, int) and schema < 1:
             raise Exception("schema must be a positive int")
 
@@ -1749,12 +1777,17 @@ class RegularGridDataset(GridDataset):
                 data1[-schema:] = nan
                 data2[:schema] = nan
 
+        # Distance for one degree
         d = self.EARTH_RADIUS * 2 * pi / 360 * 2 * schema
+        # Mulitply by 2 step
         if vertical:
-            d *= self.ystep
+            d *= self.ystep 
         else:
             d *= self.xstep * cos(deg2rad(self.y_c))
-        return (data1 - data2) / d
+        if second:
+            return (data1 + data2 - 2 * data) / (d ** 2 / 4)
+        else:
+            return (data1 - data2) / d
 
     def compute_stencil(
         self, data, stencil_halfwidth=4, mode="reflect", vertical=False
@@ -1841,13 +1874,14 @@ class RegularGridDataset(GridDataset):
         )
         return ma.array(g, mask=m)
 
-    def add_uv_lagerloef(self, grid_height, uname="u", vname="v", schema=15):
-        self.add_uv(grid_height, uname, vname)
+    def add_uv_lagerloef(self, grid_height, uname="u", vname="v", schema=15, **kwargs):
+        self.add_uv(grid_height, uname, vname, **kwargs)
         latmax = 5
-        _, (i_start, i_end) = self.nearest_grd_indice((0, 0), (-latmax, latmax))
+        _, i_start = self.nearest_grd_indice(0, -latmax)
+        _, i_end = self.nearest_grd_indice(0, latmax)
         sl = slice(i_start, i_end)
         # Divide by sideral day
-        lat = self.y_c[sl]
+        lat = self.y_c
         gob = (
             cos(deg2rad(lat))
             * ones((self.x_c.shape[0], 1))
@@ -1861,39 +1895,26 @@ class RegularGridDataset(GridDataset):
         mode = "wrap" if self.is_circular() else "reflect"
 
         # fill data to compute a finite difference on all point
-        data = self.convolve_filter_with_dynamic_kernel(
-            grid_height,
-            self.kernel_bessel,
-            lat_max=10,
-            wave_length=500,
-            order=1,
-            extend=0.1,
-        )
-        data = self.convolve_filter_with_dynamic_kernel(
-            data, self.kernel_bessel, lat_max=10, wave_length=500, order=1, extend=0.1
-        )
-        data = self.convolve_filter_with_dynamic_kernel(
-            data, self.kernel_bessel, lat_max=10, wave_length=500, order=1, extend=0.1
-        )
+        kw_filter = dict(kernel_func=self.kernel_bessel, order=1, extend=.1)
+        data = self.convolve_filter_with_dynamic_kernel(grid_height, wave_length=500, **kw_filter, lat_max=6+5+2+3)
         v_lagerloef = (
             self.compute_finite_difference(
-                self.compute_finite_difference(data, mode=mode, schema=schema),
-                mode=mode,
-                schema=schema,
-            )[:, sl]
+                self.compute_finite_difference(data, mode=mode, schema=1),
+                vertical=True, schema=1
+            )
             * gob
         )
-        u_lagerloef = (
-            -self.compute_finite_difference(
-                self.compute_finite_difference(data, vertical=True, schema=schema),
-                vertical=True,
-                schema=schema,
-            )[:, sl]
-            * gob
-        )
-        w = 1 - exp(-((lat / 2.2) ** 2))
-        self.vars[vname][:, sl] = self.vars[vname][:, sl] * w + v_lagerloef * (1 - w)
-        self.vars[uname][:, sl] = self.vars[uname][:, sl] * w + u_lagerloef * (1 - w)
+        u_lagerloef = -self.compute_finite_difference(data, vertical=True, schema=schema, second=True) * gob
+
+        v_lagerloef = self.convolve_filter_with_dynamic_kernel(v_lagerloef, wave_length=195, **kw_filter, lat_max=6 + 5 +2)
+        v_lagerloef = self.convolve_filter_with_dynamic_kernel(v_lagerloef, wave_length=416, **kw_filter, lat_max=6 + 5)
+        v_lagerloef = self.convolve_filter_with_dynamic_kernel(v_lagerloef, wave_length=416, **kw_filter, lat_max=6)
+        u_lagerloef = self.convolve_filter_with_dynamic_kernel(u_lagerloef, wave_length=195, **kw_filter, lat_max=6 + 5 +2)
+        u_lagerloef = self.convolve_filter_with_dynamic_kernel(u_lagerloef, wave_length=416, **kw_filter, lat_max=6 + 5)
+        u_lagerloef = self.convolve_filter_with_dynamic_kernel(u_lagerloef, wave_length=416, **kw_filter, lat_max=6)
+        w = 1 - exp(-((lat[sl] / 2.2) ** 2))
+        self.vars[vname][:, sl] = self.vars[vname][:, sl] * w + v_lagerloef[:, sl] * (1 - w)
+        self.vars[uname][:, sl] = self.vars[uname][:, sl] * w + u_lagerloef[:, sl] * (1 - w)
 
     def add_uv(self, grid_height, uname="u", vname="v", stencil_halfwidth=4):
         r"""Compute a u and v grid
@@ -1966,7 +1987,7 @@ class RegularGridDataset(GridDataset):
         return mean_on_regular_contour(
             self.x_c,
             self.y_c,
-            self._speed_ev,
+            self._speed_ev.data,
             self._speed_ev.mask,
             contour.vertices,
             nan_remove=True,
@@ -1974,7 +1995,8 @@ class RegularGridDataset(GridDataset):
 
     def init_speed_coef(self, uname="u", vname="v"):
         """Draft"""
-        self._speed_ev = (self.grid(uname) ** 2 + self.grid(vname) ** 2) ** 0.5
+        u, v = self.grid(uname), self.grid(vname)
+        self._speed_ev = sqrt(u * u + v * v)
 
     def display(self, ax, name, factor=1, ref=None, **kwargs):
         """
@@ -2056,7 +2078,7 @@ class RegularGridDataset(GridDataset):
         g = self.grid(grid_name)
         m = self.get_mask(g)
         return interp2d_geo(
-            self.x_c, self.y_c, g, m, lons, lats, nearest=method == "nearest"
+            self.x_c, self.y_c, g.data, m, lons, lats, nearest=method == "nearest"
         )
 
     def uv_for_advection(
@@ -2092,7 +2114,7 @@ class RegularGridDataset(GridDataset):
             u = -u
             v = -v
         m = u.mask + v.mask
-        return u, v, m
+        return u.data, v.data, m
 
     def advect(self, x, y, u_name, v_name, nb_step=10, rk4=True, **kw):
         """
@@ -2313,12 +2335,11 @@ def compute_pixel_path(x0, y0, x1, y1, x_ori, y_ori, x_step, y_step, nb_x):
     i_x1 = empty(nx, dtype=numba_types.int_)
     i_y0 = empty(nx, dtype=numba_types.int_)
     i_y1 = empty(nx, dtype=numba_types.int_)
-    # Because round_ is not accepted with array in numba
     for i in range(nx):
-        i_x0[i] = round_(((x0[i] - x_ori) % 360) / x_step)
-        i_x1[i] = round_(((x1[i] - x_ori) % 360) / x_step)
-        i_y0[i] = round_((y0[i] - y_ori) / y_step)
-        i_y1[i] = round_((y1[i] - y_ori) / y_step)
+        i_x0[i] = np.round(((x0[i] - x_ori) % 360) / x_step)
+        i_x1[i] = np.round(((x1[i] - x_ori) % 360) / x_step)
+        i_y0[i] = np.round((y0[i] - y_ori) / y_step)
+        i_y1[i] = np.round((y1[i] - y_ori) / y_step)
     # Delta index of x
     d_x = i_x1 - i_x0
     d_x = (d_x + nb_x // 2) % nb_x - (nb_x // 2)
@@ -2471,6 +2492,15 @@ class GridCollection:
     def __iter__(self):
         for _, d in self.datasets:
             yield d
+
+    @property
+    def time(self):
+        return array([t for t, _ in self.datasets])
+
+    @property
+    def period(self):
+        t = self.time
+        return t.min(), t.max()
 
     def __getitem__(self, item):
         for t, d in self.datasets:
@@ -2995,7 +3025,7 @@ def compute_stencil(x, y, h, m, earth_radius, vertical=False, stencil_halfwidth=
             h_3, h_2, h_1, h0 = h[-4, j], h[-3, j], h[-2, j], h[-1, j]
             m_3, m_2, m_1, m0 = m[-4, j], m[-3, j], m[-2, j], m[-1, j]
         else:
-            m_3, m_2, m_1, m0 = False, False, False, False
+            m_3, m_2, m_1, m0 = True, True, True, True
         h1, h2, h3, h4 = h[0, j], h[1, j], h[2, j], h[3, j]
         m1, m2, m3, m4 = m[0, j], m[1, j], m[2, j], m[3, j]
         for i in range(nb_x):

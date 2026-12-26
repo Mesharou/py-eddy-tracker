@@ -1,9 +1,9 @@
 name: binder-pyeddytracker
 channels:
   - conda-forge
-  - defaults
 dependencies:
-  - python=3.8
+  - python>=3.10, <3.13
+  - pip
   - ffmpeg
   - pip:
     - -r requirements.txt

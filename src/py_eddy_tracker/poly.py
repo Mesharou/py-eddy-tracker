@@ -278,7 +278,10 @@ def close_center(x0, y0, x1, y1, delta=0.1):
     for i0 in range(nb0):
         xi0, yi0 = x0[i0], y0[i0]
         for i1 in range(nb1):
-            if abs(x1[i1] - xi0) > delta:
+            d_x = x1[i1] - xi0
+            if abs(d_x) > 180:
+                d_x = (d_x + 180) % 360 - 180
+            if abs(d_x) > delta:
                 continue
             if abs(y1[i1] - yi0) > delta:
                 continue
