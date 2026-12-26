@@ -1,0 +1,55 @@
+#!/bin/bash
+#SBATCH --job-name=eddy-detection
+#SBATCH --partition=cpu
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=64G
+#SBATCH --time=1-00:00:00
+#SBATCH --array=0-15%8
+#SBATCH --output=%x_%A_%a.out
+#
+# Eddy detection on GIGATL with a Slurm job array (Datarmor): the period is
+# split in as many parts as tasks in the array, each task detects one part.
+# Submit from the folder where results must be written (VARIABLE/RUN/ is
+# created there, relative input paths of the settings start from it):
+#
+#   sbatch run_detection_gigatl_array.slurm SIMUL VARIABLE RUN [options of detection_SIMUL.py]
+#
+#   sbatch run_detection_gigatl_array.slurm gigatl3 ow med0
+#   sbatch --array=0-31%10 run_detection_gigatl_array.slurm gigatl3 ow iso10 --s-rho 10
+#
+# The array index is the part (indexes must start at 0), the number of parts is
+# the last index + 1, or NPARTS if given, e.g. to rerun parts 3 and 7 of 16:
+#
+#   sbatch --array=3,7 --export=ALL,NPARTS=16 run_detection_gigatl_array.slurm gigatl3 ow med0
+#
+# Default: 16 parts, 8 at a time. For GIGATL3 'ow' on the meddies subdomain
+# (3670 detections, ~3 min each), a part is ~230 detections, ~12h.
+#
+# Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
+# The conda environment (python >= 3.10) is created once, see README.md
+
+CONDA_ENV=${CONDA_ENV:-eddy-track}
+# Folder of detection_*.py and gigatl_detection.py (Slurm runs a copy of this
+# script, so it can't be found from it)
+SCRIPTS=${SCRIPTS:-$SLURM_SUBMIT_DIR}
+
+if [ $# -lt 3 ]; then
+    echo "usage: sbatch run_detection_gigatl_array.slurm SIMUL VARIABLE RUN [options]" >&2
+    exit 1
+fi
+SIMUL=$1
+VARIABLE=$2
+RUN=$3
+shift 3
+
+PART=$SLURM_ARRAY_TASK_ID
+NPARTS=${NPARTS:-$((SLURM_ARRAY_TASK_MAX + 1))}
+
+cd "$SLURM_SUBMIT_DIR"
+
+module load conda
+conda activate "$CONDA_ENV"
+
+echo "Job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID} on $(hostname): $SIMUL $VARIABLE $RUN $* (part $PART of $NPARTS)"
+python -u "$SCRIPTS/detection_$SIMUL.py" "$VARIABLE" "$RUN" "$@" --nparts $NPARTS --part $PART

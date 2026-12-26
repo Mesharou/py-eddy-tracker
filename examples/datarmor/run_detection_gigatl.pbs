@@ -1,0 +1,41 @@
+#!/bin/bash
+#PBS -q omp
+#PBS -l ncpus=2
+#PBS -l mem=65g
+#PBS -l walltime=24:00:00
+#
+# Eddy detection on GIGATL, from the folder where results must be written
+# (VARIABLE/RUN/ is created there, relative input paths of the settings start from it).
+# Defaults below can be changed at submission, ARGS is given to the python script
+# (--start, --stop, --s-rho, --subdomain, --full-domain):
+#
+#   qsub run_detection_gigatl.pbs
+#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=med0 run_detection_gigatl.pbs
+#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=med0,ARGS="--start 2007-03-25 --stop 2007-07-01" run_detection_gigatl.pbs
+#
+# A GIGATL3 'ow' detection on the meddies subdomain takes ~3 min: ~450 detections
+# (225 days) fit in 24h, submit one job per period with --start/--stop.
+# GIGATL1 and GIGATL3 'zeta' have no default period: --start and --stop are needed.
+
+cd $PBS_O_WORKDIR
+qstat -f $PBS_JOBID
+
+SIMUL=${SIMUL:-gigatl6}
+VARIABLE=${VARIABLE:-ow}
+RUN=${RUN:-run00}
+ARGS=${ARGS:-}
+
+#####################
+# Python environment: py-eddy-tracker needs python >= 3.10 in the conda
+# environment (the module is only used to get conda)
+
+source /usr/share/Modules/3.2.10/init/bash
+module load anaconda-py3.6/4.7.12
+source activate eddy-track
+
+#####################
+
+mkdir -p $VARIABLE/$RUN
+
+# One log per job, several jobs (periods) can write in the same RUN
+python detection_$SIMUL.py $VARIABLE $RUN $ARGS >& $VARIABLE/$RUN/output_detection_${RUN}_${PBS_JOBID%%.*}

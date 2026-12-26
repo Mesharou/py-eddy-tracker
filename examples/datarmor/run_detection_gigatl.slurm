@@ -1,0 +1,45 @@
+#!/bin/bash
+#SBATCH --job-name=eddy-detection
+#SBATCH --partition=cpu
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=64G
+#SBATCH --time=2-00:00:00
+#SBATCH --output=%x_%j.out
+#
+# Eddy detection on GIGATL with Slurm (Datarmor), one job for the whole period.
+# Submit from the folder where results must be written (VARIABLE/RUN/ is
+# created there, relative input paths of the settings start from it):
+#
+#   sbatch run_detection_gigatl.slurm SIMUL VARIABLE RUN [options of detection_SIMUL.py]
+#
+#   sbatch run_detection_gigatl.slurm gigatl3 ow med0 --start 2007-03-25 --stop 2007-10-01
+#   sbatch --time=7-00:00:00 run_detection_gigatl.slurm gigatl6 ow run00
+#
+# Options of detection_SIMUL.py: --start, --stop, --s-rho, --subdomain, --full-domain
+# For long periods, prefer run_detection_gigatl_array.slurm (parallel parts).
+# Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
+#
+# The conda environment (python >= 3.10) is created once, see README.md
+
+CONDA_ENV=${CONDA_ENV:-eddy-track}
+# Folder of detection_*.py and gigatl_detection.py (Slurm runs a copy of this
+# script, so it can't be found from it)
+SCRIPTS=${SCRIPTS:-$SLURM_SUBMIT_DIR}
+
+if [ $# -lt 3 ]; then
+    echo "usage: sbatch run_detection_gigatl.slurm SIMUL VARIABLE RUN [options]" >&2
+    exit 1
+fi
+SIMUL=$1
+VARIABLE=$2
+RUN=$3
+shift 3
+
+cd "$SLURM_SUBMIT_DIR"
+
+module load conda
+conda activate "$CONDA_ENV"
+
+echo "Job $SLURM_JOB_ID on $(hostname): $SIMUL $VARIABLE $RUN $*"
+python -u "$SCRIPTS/detection_$SIMUL.py" "$VARIABLE" "$RUN" "$@"
