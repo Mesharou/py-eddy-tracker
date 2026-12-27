@@ -43,8 +43,8 @@ CONFIG = dict(
                 z_min=-2,
                 z_max=1.5,
                 step=0.02,
-                # Same eddy sizes as GIGATL6: max number of pixels * (6 km / 1 km) ** 2
-                pixel_limit=(10, 2000 * 36),
+                # Same eddy sizes as GIGATL3: max number of pixels * (3 km / 1 km) ** 2
+                pixel_limit=(10, 2000 * 9),
                 shape_error=40,
                 force_height_unit="m",
                 force_speed_unit="m/s",
