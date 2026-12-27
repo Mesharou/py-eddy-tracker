@@ -4,6 +4,7 @@
 - `detection_gigatl1.py`, `detection_gigatl3.py`, `detection_gigatl6.py`: settings of each simulation
 - `run_detection_gigatl.slurm`: one Slurm job for a period
 - `run_detection_gigatl_array.slurm`: Slurm job array, the period is split between the tasks
+- `run_tracking_gigatl.slurm`, `tracking_gigatl.yaml`: tracking with the 2023 settings
 - `run_network_gigatl.slurm`: networks of merging and splitting eddies
 - `add_ts_gigatl.py`, `run_add_ts_gigatl.slurm`: temperature and salinity along tracks
 - `run_detection_gigatl.pbs`: same for the former PBS Datarmor
@@ -49,6 +50,105 @@ python -m pytest -q tests
 
 The environment is in `~/conda-env/eddy-track-2027`. Another name can be given at
 submission with `sbatch --export=ALL,CONDA_ENV=myenv ...`.
+
+## Full GIGATL3 procedure
+
+Step by step, from the code to tracks with temperature and salinity and to
+networks. Everything is submitted from one run folder. Networks need only the
+detections: tracking and networks can run at the same time. Details on each
+step are in the sections below.
+
+**1. Update the code and prepare the run folder**
+
+```
+cd /path/to/py-eddy-tracker && git pull
+mkdir -p /scratch/$USER/EDDY/gigatl3 && cd /scratch/$USER/EDDY/gigatl3
+E=/path/to/py-eddy-tracker/examples/datarmor
+cp $E/*.py $E/*.slurm $E/tracking_gigatl.yaml .
+```
+
+Copy the scripts again after each `git pull`: the run folder has its own copies.
+
+**2. Check the inputs**
+
+```
+I=/scale/project/megatl/EDDY/gigatl3/iso2
+ncdump -v isopycnal $I/gigatl3_1h_isopycnal_section.01430.nc | tail -3   # 27.6 must be listed
+ls $I | head -2; ls $I | tail -2     # default period: files 01430 to 06960
+```
+
+If `iso2` doesn't cover 2006-01-01 to 2013-07-30, add `--start` and `--stop`
+with the dates it covers to the detection in step 4.
+
+**3. Test one detection** (about 10 min, 20 GB on the full domain)
+
+```
+srun --partition=cpu --time=01:00:00 --mem=32G --pty bash
+module load conda && conda activate eddy-track-2027
+python detection_gigatl3.py ow test --start 2007-03-25 --stop 2007-03-25T01
+exit
+```
+
+The log should say `isopycnal 27.6 is s_rho=4`, and `ow/test/` should hold the
+anticyclone and cyclone files and a figure.
+
+**4. Detection** (48 jobs, 16 at a time, about 2 days)
+
+```
+sbatch run_detection_gigatl_array.slurm gigatl3 ow run0
+```
+
+It writes `ow/run0/Anticyclonic_gigatl3_1h_ow_27.6_YYYYMMDDHH.nc` and
+`Cyclonic_...` for 5536 dates. A failed part, e.g. part 7, is run again with
+`sbatch --array=7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0`.
+
+**5. Tracking and networks**, once all parts are done
+
+```
+sbatch run_tracking_gigatl.slurm ow/run0 gigatl3_1h_ow_27.6
+sbatch run_network_gigatl.slurm  ow/run0 gigatl3_1h_ow_27.6
+```
+
+Each job runs anticyclones and cyclones in parallel, and first checks that no
+detection is missing (it lists the missing dates and stops otherwise).
+
+- tracking (2023 settings: AreaTracker, gaps up to 1 day, tracks of at least 21
+  days, 128G and 7 days requested): `tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d/`
+- networks (window of 5 days, overlap of at least 20 %, 160G and 3 days
+  requested): `network/run0/gigatl3_1h_ow_27.6/window_10_10/`
+
+**6. Temperature and salinity**, once tracking is done. Try a few days first:
+
+```
+sbatch run_add_ts_gigatl.slurm gigatl3 tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d \
+    --start 2007-03-25 --stop 2007-03-30 --save-dir test_TS
+sbatch run_add_ts_gigatl.slurm gigatl3 tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d
+```
+
+Tracks with `temp`, `salt`, `temp_mean` and `salt_mean` are written in
+`.../T21d_V1d/with_TS/`: read them with netCDF4 or xarray.
+
+**7. Optional: networks lasting at least 21 days**
+
+```
+cd network/run0/gigatl3_1h_ow_27.6/window_10_10
+EddyNetworkSubSetter Anticyclonic_network.nc Anticyclonic_network_21d.nc --length $((21 * 86400)) -1
+```
+
+**Following the jobs**
+
+| Purpose | Command |
+|---|---|
+| Your jobs (one line per array task) | `squeue -u $USER -r` |
+| Details of a job | `scontrol show job JOBID` |
+| Memory and time used | `sacct -j JOBID --format=JobID,State,MaxRSS,Elapsed` |
+| Cancel a job (or one task) | `scancel JOBID` (`scancel JOBID_3`) |
+| Logs | `*_JOBID_TASK.out` in the run folder |
+
+Check with `sacct` what the first jobs used, and change `--mem` and `--time` if
+needed: memory and time of tracking and networks on the full period are
+estimates. If your project needs an account, add `#SBATCH --account=...` to the
+`.slurm` files.
 
 ## Run
 
