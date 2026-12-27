@@ -7,7 +7,10 @@ calls main(CONFIG). Usage, from the folder where outputs must be written:
 
     python detection_gigatl6.py VARNAME RUN [--start YYYY-MM-DD] [--stop YYYY-MM-DD]
         [--isopycnal VALUE | --s-rho INDEX] [--subdomain X1 X2 Y1 Y2 | --full-domain]
-        [--nparts N --part K]
+        [--nparts N --part K] [--overwrite]
+
+Dates whose two detection files already exist are skipped, so a stopped job can
+be submitted again: --overwrite runs them again.
 
 --nparts/--part split the period in N parts of (nearly) the same number of
 detections and run only part K (0 <= K < N), to share it between the tasks of
@@ -229,8 +232,29 @@ def settings_for(config, varname):
     return settings
 
 
-def detect(config, varname, run, start, stop):
-    """Detection from start to stop (excluded), config is given by settings_for"""
+def complete(filename):
+    """True if filename is a detection file that can be read"""
+    if not os.path.exists(filename):
+        return False
+    try:
+        with Dataset(filename) as nc:
+            return "time" in nc.variables
+    except OSError:
+        return False
+
+
+def write_detection(eddies, filename):
+    """Write in a temporary file renamed at the end, so that a job stopped while
+    writing doesn't leave an incomplete file that would be taken as done"""
+    tmp = filename + ".tmp"
+    with Dataset(tmp, "w") as nc:
+        eddies.to_netcdf(nc)
+    os.replace(tmp, filename)
+
+
+def detect(config, varname, run, start, stop, overwrite=False):
+    """Detection from start to stop (excluded), config is given by settings_for.
+    Dates whose two detection files already exist are skipped, unless overwrite"""
     if config["detection_period"] % config["record_period"]:
         raise ValueError("detection_period must be a multiple of record_period")
 
@@ -260,6 +284,14 @@ def detect(config, varname, run, start, stop):
                 f"{config['name']}_{varname}_{level_label(config, s_rho, filename)}_"
             )
 
+        out = os.path.join(folder, "{}_" + label + date.strftime("%Y%m%d%H") + ".nc")
+        if not overwrite and all(
+            complete(out.format(sign)) for sign in ("Anticyclonic", "Cyclonic")
+        ):
+            print("  already done, skipped", flush=True)
+            date += config["detection_period"]
+            continue
+
         h = RomsDataset(
             filename,
             config["lon"],
@@ -269,11 +301,8 @@ def detect(config, varname, run, start, stop):
         )
         a, c = h.eddy_identification(varname, "u", "v", date, **config["detection"])
 
-        out = os.path.join(folder, "{}_" + label + date.strftime("%Y%m%d%H") + ".nc")
-        with Dataset(out.format("Anticyclonic"), "w") as nc:
-            a.to_netcdf(nc)
-        with Dataset(out.format("Cyclonic"), "w") as nc:
-            c.to_netcdf(nc)
+        write_detection(a, out.format("Anticyclonic"))
+        write_detection(c, out.format("Cyclonic"))
         save_figure(
             a,
             c,
@@ -327,6 +356,11 @@ def main(config):
     parser.add_argument(
         "--part", type=int, default=0, help="part to run, from 0 to NPARTS - 1"
     )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="run again the dates already done (skipped by default)",
+    )
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
     if args.nparts < 1 or not 0 <= args.part < args.nparts:
@@ -358,4 +392,4 @@ def main(config):
         return
     if args.nparts > 1:
         print(f"Part {args.part}/{args.nparts}: from {start} to {stop} (excluded)")
-    detect(settings, args.varname, args.run, start, stop)
+    detect(settings, args.varname, args.run, start, stop, args.overwrite)

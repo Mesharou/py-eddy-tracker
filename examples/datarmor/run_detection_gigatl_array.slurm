@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=32G
+#SBATCH --mem=64G
 #SBATCH --time=1-00:00:00
 #SBATCH --array=0-47%16
 #SBATCH --output=%x_%A_%a.out
@@ -19,12 +19,14 @@
 #   sbatch --array=0-31%10 run_detection_gigatl_array.slurm gigatl3 ow iso10 --s-rho 10
 #
 # The array index is the part (indexes must start at 0), the number of parts is
-# the last index + 1, or NPARTS if given, e.g. to rerun parts 3 and 7 of 48:
+# the last index + 1, or NPARTS if given, e.g. to rerun parts 3 and 7 of 48
+# (dates already done are skipped, so a stopped part goes on where it stopped):
 #
 #   sbatch --array=3,7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0
 #
 # Default: 48 parts, 16 at a time. For GIGATL3 'ow' on the full domain (5536
-# detections, ~8 min and 20 GB each), a part is ~115 detections, ~15h.
+# detections, ~8 min and 20 GB each, more than 32 GB for some dates), a part is
+# ~115 detections, ~15h.
 #
 # Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
 # The conda environment (python >= 3.10) is created once, see README.md

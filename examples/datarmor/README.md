@@ -83,7 +83,7 @@ with the dates it covers to the detection in step 4.
 **3. Test one detection** (about 10 min, 20 GB on the full domain)
 
 ```
-srun --partition=cpu --time=01:00:00 --mem=32G --pty bash
+srun --partition=cpu --time=01:00:00 --mem=64G --pty bash
 module load conda && conda activate eddy-track-2027
 python detection_gigatl3.py ow test --start 2007-03-25 --stop 2007-03-25T01
 exit
@@ -100,7 +100,9 @@ sbatch run_detection_gigatl_array.slurm gigatl3 ow run0
 
 It writes `ow/run0/Anticyclonic_gigatl3_1h_ow_27.6_YYYYMMDDHH.nc` and
 `Cyclonic_...` for 5536 dates. A failed part, e.g. part 7, is run again with
-`sbatch --array=7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0`.
+`sbatch --array=7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0`:
+dates already done are skipped (`--overwrite` at the end runs them again), so it
+goes on where it stopped. The whole array can also be submitted again.
 
 **5. Tracking and networks**, once all parts are done
 

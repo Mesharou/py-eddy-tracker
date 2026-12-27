@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=32G
+#SBATCH --mem=64G
 #SBATCH --time=2-00:00:00
 #SBATCH --output=%x_%j.out
 #
@@ -18,7 +18,8 @@
 #
 # Options of detection_SIMUL.py: --start, --stop, --s-rho, --subdomain, --full-domain
 # For long periods, prefer run_detection_gigatl_array.slurm (parallel parts):
-# a GIGATL3 'ow' detection on the full domain takes ~8 min and 20 GB, ~350 in 2 days.
+# a GIGATL3 'ow' detection on the full domain takes ~8 min and 20 GB (more than
+# 32 GB for some dates), ~350 in 2 days. Dates already done are skipped.
 # Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
 #
 # The conda environment (python >= 3.10) is created once, see README.md
