@@ -55,7 +55,8 @@ CONFIG = dict(
     varnames=dict(
         ow=dict(
             filename=iso_file,
-            gridname=None,
+            # Coordinates read in one file: some files have no lon and lat
+            gridname=iso_file(None, 2330),
             lon="lon",
             lat="lat",
             isopycnal=27.6,  # density, index found in level_name of each file

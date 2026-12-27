@@ -7,6 +7,7 @@
 - `run_tracking_gigatl.slurm`, `tracking_gigatl.yaml`: tracking with the 2023 settings
 - `run_network_gigatl.slurm`: networks of merging and splitting eddies
 - `add_ts_gigatl.py`, `run_add_ts_gigatl.slurm`: temperature and salinity along tracks
+- `add_isopycnal.py`: adds `isopycnal`, `lon` and `lat` to GIGATL3 isopycnal files without them
 - `run_detection_gigatl.pbs`: same for the former PBS Datarmor
 
 ```
