@@ -1,19 +1,22 @@
 """
 Eddy detection on GIGATL3 (3 km)
 
-    python detection_gigatl3.py ow med0
-    python detection_gigatl3.py ow med0 --start 2007-03-25 --stop 2007-04-25
-    python detection_gigatl3.py ow iso278 --isopycnal 27.8 --full-domain --start 2008-01-01 --stop 2008-02-01
+    python detection_gigatl3.py ow run0
+    python detection_gigatl3.py ow run0 --start 2007-03-25 --stop 2007-04-25
+    python detection_gigatl3.py ow iso278 --isopycnal 27.8 --start 2008-01-01 --stop 2008-02-01
+    python detection_gigatl3.py ow med0 --subdomain 1600 2600 2000 2800  # meddies
 
 'ow' reads isopycnal sections (u, v, ow, vrt on isopycnals, with lon/lat) in 5-day
 files with 12-hourly records, named by the number of their first record from
 2004-01-15: gigatl3_1h_isopycnal_section.02330.nc, .02340.nc ... in ISO
 By default, isopycnal 27.6 (its index is read in the 'isopycnal' coordinate of
-the files) on the subdomain of the Mediterranean outflow (meddies), from record
-2330 (2007-03-25) to record 6000.
+the files) on the full domain, from record 1434 (2006-01-01) to record 6969
+(2013-07-30 12:00), 5536 detections. The 2023 detection and tracking started
+later, at record 1800 (2006-07-03).
 
-A detection takes about 3 minutes on the meddies subdomain: split long periods
-in several jobs with --start/--stop to stay within the walltime.
+A detection on the full domain takes about 8 minutes and 20 GB (about 1 minute
+and 3 GB on the meddies subdomain): split long periods in several jobs
+(run_detection_gigatl_array.slurm, or --start/--stop) to stay within the walltime.
 """
 
 from datetime import datetime, timedelta
@@ -42,10 +45,11 @@ CONFIG = dict(
     file_period=timedelta(days=5),
     record_period=RECORD,
     detection_period=RECORD,
-    start=ORIGIN + 2330 * RECORD,
-    stop=ORIGIN + 6000 * RECORD,
-    # Meddies, the full domain is (0, 3001, 0, 4001)
-    subdomain=(1600, 2600, 2000, 2800),
+    # Records 1434 to 6969 (stop is excluded), the 2023 run started at 1800
+    start=datetime(2006, 1, 1),
+    stop=ORIGIN + 6970 * RECORD,
+    # Full domain; meddies (Mediterranean outflow): (1600, 2600, 2000, 2800)
+    subdomain=None,
     xlim=None,
     ylim=None,
     varnames=dict(

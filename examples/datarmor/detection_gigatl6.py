@@ -5,6 +5,10 @@ Eddy detection on GIGATL6 (6 km)
     python detection_gigatl6.py ow run00 --start 2008-01-01 --stop 2008-02-01
 
 Files are 5-day files with 12-hourly records, aligned on 2004-01-15.
+'ow' uses the settings of GIGATL3: isopycnal 27.6 (its index is read in the
+'isopycnal' coordinate of the files), full domain, from 2006-01-01 to
+2013-07-30 12:00, same detection parameters (pixel_limit scaled to the same
+eddy sizes).
 """
 
 from datetime import datetime, timedelta
@@ -31,9 +35,10 @@ CONFIG = dict(
     file_period=timedelta(days=5),
     record_period=RECORD,
     detection_period=RECORD,
-    # Records 1440 to 6000 (excluded) of the original script
-    start=ORIGIN + 1440 * RECORD,
-    stop=ORIGIN + 6000 * RECORD,
+    # Same period as GIGATL3: records 1434 to 6969 (stop is excluded); the
+    # original GIGATL6 script used records 1440 to 5999
+    start=datetime(2006, 1, 1),
+    stop=ORIGIN + 6970 * RECORD,
     subdomain=None,  # full domain, e.g. (400, 1200, 400, 1200) for a subdomain
     xlim=(250, 360),
     ylim=None,
@@ -60,16 +65,17 @@ CONFIG = dict(
             gridname=None,
             lon="lon",
             lat="lat",
-            s_rho=1,  # isopycnal index
-            level_file="./iso/gigatl6_1h_isopycnal_section.01440.nc",
+            isopycnal=27.6,  # density, index found in level_name of each file
             level_name="isopycnal",
             detection=dict(
-                # ow is multiplied by 1e10 in eddy_identification
-                z_min=-1,
+                # Same as GIGATL3, ow is multiplied by 1e10 in eddy_identification
+                z_min=-10,
                 z_max=-0.01,
                 step=0.01,
-                pixel_limit=(10, 2000),
-                shape_error=40,
+                # Same eddy sizes as GIGATL3: max number of pixels / (6 km / 3 km) ** 2
+                pixel_limit=(10, 20000 // 4),
+                shape_error=55,
+                mle=1,
                 force_height_unit="m",
                 force_speed_unit="m/s",
                 vorticity_name="vrt",

@@ -1,0 +1,24 @@
+# Tracking of GIGATL detections with EddyTracking, same settings as the 2023
+# GIGATL3 tracking (iso27.60/tracking_all/T21d_V1d):
+#   AreaTracker without options (overlap of at least 20 %), up to 1 day of
+#   virtual observations, tracks of at least 21 days.
+# Durations are in number of detections: here 12-hourly detections.
+#
+# run_tracking_gigatl.slurm writes a copy of this file for each polarity, with
+# FILES_PATTERN, SAVE_DIR and the two durations filled in. To use it by hand,
+# replace POLARITY, DETECTIONS and LABEL, create SAVE_DIR, then run
+#   EddyTracking tracking_gigatl.yaml -v INFO
+PATHS:
+  # Files produced by detection_SIMUL.py, e.g.
+  # ow/med0/Anticyclonic_gigatl3_1h_ow_27.6_2007032500.nc
+  FILES_PATTERN: DETECTIONS/POLARITY_LABEL_*.nc
+  SAVE_DIR: tracking/LABEL/T21d_V1d
+
+# Number of missing detections that can be filled (2 x 12 h = 1 day)
+VIRTUAL_LENGTH_MAX: 2
+# Minimal number of detections in a track (42 x 12 h = 21 days)
+TRACK_DURATION_MIN: 42
+
+CLASS:
+  MODULE: py_eddy_tracker.featured_tracking.area_tracker
+  CLASS: AreaTracker

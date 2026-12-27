@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=64G
+#SBATCH --mem=32G
 #SBATCH --time=2-00:00:00
 #SBATCH --output=%x_%j.out
 #
@@ -13,11 +13,12 @@
 #
 #   sbatch run_detection_gigatl.slurm SIMUL VARIABLE RUN [options of detection_SIMUL.py]
 #
-#   sbatch run_detection_gigatl.slurm gigatl3 ow med0 --start 2007-03-25 --stop 2007-10-01
+#   sbatch run_detection_gigatl.slurm gigatl3 ow run0 --start 2007-03-25 --stop 2007-05-01
 #   sbatch --time=7-00:00:00 run_detection_gigatl.slurm gigatl6 ow run00
 #
 # Options of detection_SIMUL.py: --start, --stop, --s-rho, --subdomain, --full-domain
-# For long periods, prefer run_detection_gigatl_array.slurm (parallel parts).
+# For long periods, prefer run_detection_gigatl_array.slurm (parallel parts):
+# a GIGATL3 'ow' detection on the full domain takes ~8 min and 20 GB, ~350 in 2 days.
 # Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
 #
 # The conda environment (python >= 3.10) is created once, see README.md

@@ -10,11 +10,11 @@
 # (--start, --stop, --s-rho, --subdomain, --full-domain):
 #
 #   qsub run_detection_gigatl.pbs
-#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=med0 run_detection_gigatl.pbs
-#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=med0,ARGS="--start 2007-03-25 --stop 2007-07-01" run_detection_gigatl.pbs
+#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=run0 run_detection_gigatl.pbs
+#   qsub -v SIMUL=gigatl3,VARIABLE=ow,RUN=run0,ARGS="--start 2007-03-25 --stop 2007-04-25" run_detection_gigatl.pbs
 #
-# A GIGATL3 'ow' detection on the meddies subdomain takes ~3 min: ~450 detections
-# (225 days) fit in 24h, submit one job per period with --start/--stop.
+# A GIGATL3 'ow' detection on the full domain takes ~8 min: ~170 detections
+# (85 days) fit in 24h, submit one job per period with --start/--stop.
 # GIGATL1 and GIGATL3 'zeta' have no default period: --start and --stop are needed.
 
 cd $PBS_O_WORKDIR

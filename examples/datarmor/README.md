@@ -59,20 +59,49 @@ Copy the scripts in the folder where results must be written, then submit from
 this folder:
 
 ```
-cp py-eddy-tracker/examples/datarmor/*.py py-eddy-tracker/examples/datarmor/*.slurm .
+cp py-eddy-tracker/examples/datarmor/*.py py-eddy-tracker/examples/datarmor/*.slurm \
+   py-eddy-tracker/examples/datarmor/tracking_gigatl.yaml .
 
-# one job
-sbatch run_detection_gigatl.slurm gigatl3 ow med0 --start 2007-03-25 --stop 2007-10-01
+# one job, one month
+sbatch run_detection_gigatl.slurm gigatl3 ow run0 --start 2007-03-25 --stop 2007-04-25
 
-# whole default period in 16 parts, 8 at a time
-sbatch run_detection_gigatl_array.slurm gigatl3 ow med0
+# whole default period (GIGATL3: full domain, 2006-01-01 to 2013-07-30) in
+# 48 parts, 16 at a time
+sbatch run_detection_gigatl_array.slurm gigatl3 ow run0
+
+# meddies subdomain only
+sbatch run_detection_gigatl_array.slurm gigatl3 ow med0 --subdomain 1600 2600 2000 2800
 
 squeue --me
 ```
 
-Results are in `VARIABLE/RUN/` (`ow/med0/` here), Slurm logs in the submission
+Results are in `VARIABLE/RUN/` (`ow/run0/` here), Slurm logs in the submission
 folder (`eddy-detection_JOBID.out`, `eddy-detection_ARRAYID_PART.out`).
 
-Memory (64G) and time limits are a first guess: check a first job with
+A GIGATL3 `ow` detection on the full domain takes about 8 minutes and 20 GB.
+Memory and time limits are a first guess: check a first job with
 `sacct -j JOBID --format=JobID,MaxRSS,Elapsed` and adapt them with
 `sbatch --mem=... --time=...`.
+
+## Tracking
+
+Once the detection is complete, track anticyclones and cyclones (one array
+task each) from the same folder, with the settings of the 2023 GIGATL3
+tracking (`tracking_gigatl.yaml`: AreaTracker, up to 1 day of virtual
+observations, tracks of at least 21 days):
+
+```
+sbatch run_tracking_gigatl.slurm ow/run0 gigatl3_1h_ow_27.6
+```
+
+The second argument is the part of the detection file names between the
+polarity and the date (`Anticyclonic_gigatl3_1h_ow_27.6_2007032500.nc`).
+Results go to `tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d/`: `Anticyclonic.nc`
+(tracks of at least 21 days), `Anticyclonic_track_too_short.nc`,
+`Anticyclonic_untracked.nc`, `Anticyclonic_correspondances.nc`, the same for
+cyclones, and the configuration used.
+
+Tracking needs a detection at every time step: the job first lists missing
+detections and stops if there are any. Durations are counted in detections
+(12 h each for GIGATL3 `ow`), e.g. for 30-day tracks:
+`sbatch --export=ALL,TRACK_DURATION_MIN=60 run_tracking_gigatl.slurm ...`

@@ -3,9 +3,9 @@
 #SBATCH --partition=cpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=64G
+#SBATCH --mem=32G
 #SBATCH --time=1-00:00:00
-#SBATCH --array=0-15%8
+#SBATCH --array=0-47%16
 #SBATCH --output=%x_%A_%a.out
 #
 # Eddy detection on GIGATL with a Slurm job array (Datarmor): the period is
@@ -15,16 +15,16 @@
 #
 #   sbatch run_detection_gigatl_array.slurm SIMUL VARIABLE RUN [options of detection_SIMUL.py]
 #
-#   sbatch run_detection_gigatl_array.slurm gigatl3 ow med0
+#   sbatch run_detection_gigatl_array.slurm gigatl3 ow run0
 #   sbatch --array=0-31%10 run_detection_gigatl_array.slurm gigatl3 ow iso10 --s-rho 10
 #
 # The array index is the part (indexes must start at 0), the number of parts is
-# the last index + 1, or NPARTS if given, e.g. to rerun parts 3 and 7 of 16:
+# the last index + 1, or NPARTS if given, e.g. to rerun parts 3 and 7 of 48:
 #
-#   sbatch --array=3,7 --export=ALL,NPARTS=16 run_detection_gigatl_array.slurm gigatl3 ow med0
+#   sbatch --array=3,7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0
 #
-# Default: 16 parts, 8 at a time. For GIGATL3 'ow' on the meddies subdomain
-# (3670 detections, ~3 min each), a part is ~230 detections, ~12h.
+# Default: 48 parts, 16 at a time. For GIGATL3 'ow' on the full domain (5536
+# detections, ~8 min and 20 GB each), a part is ~115 detections, ~15h.
 #
 # Memory: check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
 # The conda environment (python >= 3.10) is created once, see README.md
