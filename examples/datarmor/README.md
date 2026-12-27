@@ -4,6 +4,8 @@
 - `detection_gigatl1.py`, `detection_gigatl3.py`, `detection_gigatl6.py`: settings of each simulation
 - `run_detection_gigatl.slurm`: one Slurm job for a period
 - `run_detection_gigatl_array.slurm`: Slurm job array, the period is split between the tasks
+- `run_network_gigatl.slurm`: networks of merging and splitting eddies
+- `add_ts_gigatl.py`, `run_add_ts_gigatl.slurm`: temperature and salinity along tracks
 - `run_detection_gigatl.pbs`: same for the former PBS Datarmor
 
 ```
@@ -105,3 +107,77 @@ Tracking needs a detection at every time step: the job first lists missing
 detections and stops if there are any. Durations are counted in detections
 (12 h each for GIGATL3 `ow`), e.g. for 30-day tracks:
 `sbatch --export=ALL,TRACK_DURATION_MIN=60 run_tracking_gigatl.slurm ...`
+
+## Temperature and salinity along tracks
+
+Once the tracking is done, from the same folder (it needs `add_ts_gigatl.py`,
+`detection_gigatl3.py` and `gigatl_detection.py`):
+
+```
+sbatch run_add_ts_gigatl.slurm gigatl3 tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d
+```
+
+Values are read in the isopycnal files of the detection, on the same isopycnal,
+and written in copies of the track files, in the `with_TS/` folder of the
+tracks:
+
+- `temp`, `salt`: at the center of the eddy, the extremum of `ow`
+  (`longitude_max`, `latitude_max`), by bilinear interpolation
+- `temp_mean`, `salt_mean`: averages of the grid points inside the contour,
+  missing for detections added by the tracking between two real ones
+  (`observation_flag` = 1, 8 % in the 2023 tracks), which have no contour
+
+Only one of them: `--method center` or `--method contour` at the end of the
+command. The contour is the one of maximal mean speed, `--contour effective`
+takes the outermost one. To try a few days first:
+
+```
+sbatch run_add_ts_gigatl.slurm gigatl3 tracking/run0/gigatl3_1h_ow_27.6/T21d_V1d \
+    --start 2007-03-25 --stop 2007-03-30 --save-dir test_TS
+```
+
+Isopycnal files have a few unrealistic values: temperatures out of [-3, 30] and
+salinities out of [30, 42] are left out. py-eddy-tracker can't load a whole file
+with `temp` and `salt`, which it doesn't know: use the original track files with
+it, and the ones of `with_TS/` with netCDF4 or xarray.
+
+## Networks (mergers and splits)
+
+Networks are built from the detections, tracking isn't needed. Submit from the
+same folder, with the same arguments as for tracking (one array task for each
+polarity):
+
+```
+sbatch run_network_gigatl.slurm ow/run0 gigatl3_1h_ow_27.6
+```
+
+The settings are the ones of the previous GIGATL3 networks: a window of 10
+detections (5 days) and an overlap of at least 20 %, in both steps. Results go
+to `network/run0/gigatl3_1h_ow_27.6/window_10_10/`:
+
+- `Anticyclonic_network_group.nc`: detections grouped by network (step 1,
+  `EddyNetworkGroup`)
+- `Anticyclonic_network.nc`: networks cut in segments, with `segment`,
+  `next_obs` and `previous_obs` (step 2, `EddyNetworkBuildPath`)
+
+and the same for cyclones. `track` is the network number, 0 for detections
+without any link. For other settings:
+`sbatch --export=ALL,WINDOW_GROUP=10,WINDOW_PATH=20,MIN_OVERLAP=0.2 run_network_gigatl.slurm ...`
+
+Like tracking, the job stops if detections are missing. It also stops on
+detections of the 2023 version, where time isn't packed (dates would be cut to
+whole days): add `--export=ALL,GROUP_OPTIONS=--unraw` for them.
+
+Memory is about 1.9 GB per million detections: ~115 GB for each polarity on the
+full GIGATL3 domain, less on a subdomain (e.g. `sbatch --mem=64G ...`).
+
+To keep only networks lasting at least 21 days (duration of the whole network,
+not of each eddy), give the duration in seconds: `EddyNetworkSubSetter` reads
+packed times, although its help says days.
+
+```
+EddyNetworkSubSetter Anticyclonic_network.nc Anticyclonic_network_21d.nc --length $((21 * 86400)) -1
+```
+
+Detections without any link (`track` 0) are kept in this file, even with
+`--remove_trash`, which has no effect in this version: ignore `track == 0`.
