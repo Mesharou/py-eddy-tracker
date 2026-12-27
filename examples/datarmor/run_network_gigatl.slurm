@@ -37,7 +37,7 @@
 #
 # The conda environment (python >= 3.10) is created once, see README.md
 
-CONDA_ENV=${CONDA_ENV:-eddy-track}
+CONDA_ENV=${CONDA_ENV:-eddy-track-2027}
 WINDOW_GROUP=${WINDOW_GROUP:-10}
 WINDOW_PATH=${WINDOW_PATH:-10}
 MIN_OVERLAP=${MIN_OVERLAP:-0.2}

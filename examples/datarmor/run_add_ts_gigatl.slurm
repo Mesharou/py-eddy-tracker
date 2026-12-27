@@ -35,7 +35,7 @@
 #
 # The conda environment (python >= 3.10) is created once, see README.md
 
-CONDA_ENV=${CONDA_ENV:-eddy-track}
+CONDA_ENV=${CONDA_ENV:-eddy-track-2027}
 # Folder of add_ts_gigatl.py, detection_*.py and gigatl_detection.py (Slurm runs
 # a copy of this script, so it can't be found from it)
 SCRIPTS=${SCRIPTS:-$SLURM_SUBMIT_DIR}

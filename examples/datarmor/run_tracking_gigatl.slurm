@@ -29,7 +29,7 @@
 #
 # The conda environment (python >= 3.10) is created once, see README.md
 
-CONDA_ENV=${CONDA_ENV:-eddy-track}
+CONDA_ENV=${CONDA_ENV:-eddy-track-2027}
 SCRIPTS=${SCRIPTS:-$SLURM_SUBMIT_DIR}
 VIRTUAL_LENGTH_MAX=${VIRTUAL_LENGTH_MAX:-2}
 TRACK_DURATION_MIN=${TRACK_DURATION_MIN:-42}

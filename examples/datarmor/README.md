@@ -24,9 +24,9 @@ of matplotlib 3.7 for python 3.12. These builds also keep numpy < 2.
 
 ```
 module load conda
-conda create --name eddy-track -c conda-forge --override-channels \
+conda create --name eddy-track-2027 -c conda-forge --override-channels \
     python=3.11 "matplotlib<3.8" numpy numba scipy netcdf4 opencv pint pyyaml requests "zarr<3" pytest pip
-conda activate eddy-track
+conda activate eddy-track-2027
 
 git clone -b dev_ow_2027 https://github.com/Mesharou/py-eddy-tracker.git
 cd py-eddy-tracker
@@ -47,7 +47,7 @@ python -c "import py_eddy_tracker, matplotlib, numpy; print(py_eddy_tracker.__ve
 python -m pytest -q tests
 ```
 
-The environment is in `~/conda-env/eddy-track`. Another name can be given at
+The environment is in `~/conda-env/eddy-track-2027`. Another name can be given at
 submission with `sbatch --export=ALL,CONDA_ENV=myenv ...`.
 
 ## Run
