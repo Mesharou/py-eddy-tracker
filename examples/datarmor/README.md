@@ -4,6 +4,7 @@
 - `detection_gigatl1.py`, `detection_gigatl3.py`, `detection_gigatl6.py`: settings of each simulation
 - `run_detection_gigatl.slurm`: one Slurm job for a period
 - `run_detection_gigatl_array.slurm`: Slurm job array, the period is split between the tasks
+- `check_detection_gigatl.py`: progress of a detection (dates done, state of each part, time left)
 - `run_tracking_gigatl.slurm`, `tracking_gigatl.yaml`: tracking with the 2023 settings
 - `run_network_gigatl.slurm`: networks of merging and splitting eddies
 - `add_ts_gigatl.py`, `run_add_ts_gigatl.slurm`: temperature and salinity along tracks
@@ -104,6 +105,16 @@ It writes `ow/run0/Anticyclonic_gigatl3_1h_ow_27.6_YYYYMMDDHH.nc` and
 `sbatch --array=7 --export=ALL,NPARTS=48 run_detection_gigatl_array.slurm gigatl3 ow run0`:
 dates already done are skipped (`--overwrite` at the end runs them again), so it
 goes on where it stopped. The whole array can also be submitted again.
+
+To follow it, from the run folder on a login node (read-only, no conda needed):
+
+```
+python3 check_detection_gigatl.py gigatl3 ow run0
+```
+
+It gives the dates done, the parts running, waiting or stopped (and why), an
+estimate of the time left, and the command to run stopped parts again.
+`--missing` lists the dates to do.
 
 **5. Tracking and networks**, once all parts are done
 
