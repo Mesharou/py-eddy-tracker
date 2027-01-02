@@ -23,6 +23,8 @@
 # LABEL is the part of the detection file names between the polarity and the
 # date. Other durations, in number of detections (12 h each for GIGATL3 ow):
 #   sbatch --export=ALL,VIRTUAL_LENGTH_MAX=2,TRACK_DURATION_MIN=60 ...
+# Smallest overlap of two successive outer contours (intersection / union), 0.2 by default:
+#   sbatch --export=ALL,VIRTUAL_LENGTH_MAX=4,CMIN=0.1 ...
 # Only cyclones:  sbatch --array=1 ...
 # Memory and time are a guess for the full GIGATL3 domain over 7.5 years
 # (~60 million detections per polarity): check what a first job used with  sacct -j JOBID --format=JobID,MaxRSS,Elapsed
@@ -33,6 +35,7 @@ CONDA_ENV=${CONDA_ENV:-eddy-track-2027}
 SCRIPTS=${SCRIPTS:-$SLURM_SUBMIT_DIR}
 VIRTUAL_LENGTH_MAX=${VIRTUAL_LENGTH_MAX:-2}
 TRACK_DURATION_MIN=${TRACK_DURATION_MIN:-42}
+CMIN=${CMIN:-0.2}
 
 if [ $# -lt 2 ]; then
     echo "usage: sbatch run_tracking_gigatl.slurm DETECTIONS LABEL [SAVE_DIR]" >&2
@@ -41,6 +44,7 @@ fi
 DETECTIONS=${1%/}
 LABEL=$2
 NAME="T$((TRACK_DURATION_MIN / 2))d_V$((VIRTUAL_LENGTH_MAX / 2))d"
+[ "$CMIN" = 0.2 ] || NAME="${NAME}_cmin$CMIN"
 SAVE_DIR=${3:-tracking/$(basename "$DETECTIONS")/$LABEL/$NAME}
 POLARITIES=(Anticyclonic Cyclonic)
 POLARITY=${POLARITIES[${SLURM_ARRAY_TASK_ID:-0}]}
@@ -56,7 +60,7 @@ conda activate "$CONDA_ENV" || exit 1
 
 PATTERN="$DETECTIONS/${POLARITY}_${LABEL}_*.nc"
 echo "Job $SLURM_JOB_ID on $(hostname): $PATTERN -> $SAVE_DIR"
-echo "VIRTUAL_LENGTH_MAX=$VIRTUAL_LENGTH_MAX TRACK_DURATION_MIN=$TRACK_DURATION_MIN"
+echo "VIRTUAL_LENGTH_MAX=$VIRTUAL_LENGTH_MAX TRACK_DURATION_MIN=$TRACK_DURATION_MIN CMIN=$CMIN"
 
 # Tracking needs one file every time step: report missing detections first
 python - "$PATTERN" <<'EOF' || exit 1
@@ -81,6 +85,8 @@ sed -e "s|FILES_PATTERN: .*|FILES_PATTERN: $PATTERN|" \
     -e "s|SAVE_DIR: .*|SAVE_DIR: $SAVE_DIR|" \
     -e "s|^VIRTUAL_LENGTH_MAX: .*|VIRTUAL_LENGTH_MAX: $VIRTUAL_LENGTH_MAX|" \
     -e "s|^TRACK_DURATION_MIN: .*|TRACK_DURATION_MIN: $TRACK_DURATION_MIN|" \
+    -e "s|^    cmin: .*|    cmin: $CMIN|" \
     "$SCRIPTS/tracking_gigatl.yaml" > "$CONFIG" || exit 1
+grep -q "^    cmin: $CMIN\$" "$CONFIG" || { echo "no cmin in $SCRIPTS/tracking_gigatl.yaml: copy the new one" >&2; exit 1; }
 
 EddyTracking "$CONFIG" -v INFO

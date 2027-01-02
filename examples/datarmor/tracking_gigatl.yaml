@@ -1,6 +1,6 @@
 # Tracking of GIGATL detections with EddyTracking, same settings as the 2023
 # GIGATL3 tracking (iso27.60/tracking_all/T21d_V1d):
-#   AreaTracker without options (overlap of at least 20 %), up to 1 day of
+#   AreaTracker, overlap of at least 20 % (cmin 0.2), up to 1 day of
 #   virtual observations, tracks of at least 21 days.
 # Durations are in number of detections: here 12-hourly detections.
 #
@@ -22,3 +22,6 @@ TRACK_DURATION_MIN: 42
 CLASS:
   MODULE: py_eddy_tracker.featured_tracking.area_tracker
   CLASS: AreaTracker
+  OPTIONS:
+    # Smallest overlap (intersection / union) of two successive outer contours
+    cmin: 0.2
